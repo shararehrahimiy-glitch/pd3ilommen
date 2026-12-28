@@ -680,7 +680,7 @@ a.chip { text-decoration: none; }
 .tgbtn svg { width: 22px; height: 22px; }
 .menubtn { color: var(--accent); text-decoration: none; display: inline-grid; place-items: center; margin-inline-end: 2px; }
 .menubtn svg { width: 20px; height: 20px; }
-</style>
+.dy-hist details{border-top:1px solid var(--line,#e3e8ef);padding:8px 0}.dy-hist summary{cursor:pointer;list-style:none;font-size:15px}.dy-hist summary::-webkit-details-marker{display:none}.dy-hist summary:before{content:"▸ ";color:var(--muted,#6b7785)}.dy-hist details[open] summary:before{content:"▾ "}.dy-hist small{color:var(--muted,#6b7785)}</style>
 <meta name="google" content="notranslate"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="PD3 i lommen"><meta name="apple-mobile-web-app-status-bar-style" content="default"></head>
 <body>
 <header class="top">
@@ -1777,7 +1777,37 @@ function dyPool() {
   EMNER.forEach(function (em) { em.qs.forEach(function (x) { add(x.id); }); });
   return out;
 }
-function dyGet() { var s = store.get('daily', null); return s && s.d === dayStr() ? s : null; }
+function dyArch(s) {
+  if (!s || !s.d || !s.ids || !s.ids.length) return;
+  var hh = store.get('dyhist', []).filter(function (x) { return x.d !== s.d; });
+  hh.push({ d: s.d, ids: s.ids, r: s.r || {} });
+  hh.sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+  store.set('dyhist', hh.slice(0, 14));
+}
+function dyGet() { var s = store.get('daily', null); if (s && s.d !== dayStr()) { dyArch(s); return null; } return s; }
+function dyAgo(d) { var t = dayStr(); for (var j = 1; j <= 60; j++) if (addDays(t, -j) === d) return j === 1 ? 'دیروز' : faN(j) + ' روز پیش'; return d; }
+function dyHistHtml() {
+  var t = dayStr(), hh = store.get('dyhist', []).filter(function (x) { return x.d < t && x.ids.some(function (id) { return QBY[id]; }); });
+  if (!hh.length) return '';
+  return '<div class="card dy-list dy-hist"><h2>📅 روزهای قبل</h2>' + hh.map(function (x) {
+    var ids = x.ids.filter(function (id) { return QBY[id]; }), c = [0, 0, 0];
+    ids.forEach(function (id) { var r = x.r[id]; if (r === 0 || r === 1 || r === 2) c[r]++; });
+    return '<details><summary><b>' + dyAgo(x.d) + '</b> <small dir="ltr">' + faN(+x.d.slice(8)) + '/' + faN(+x.d.slice(5, 7)) + '</small> · ' + faN(ids.length) + ' سؤال' +
+      (c[0] ? ' · 😕' + faN(c[0]) : '') + (c[1] ? ' · 🙂' + faN(c[1]) : '') + (c[2] ? ' · 😎' + faN(c[2]) : '') + '</summary><ul>' + ids.map(function (id) {
+      var it = QBY[id], r = x.r[id];
+      return '<li><span class="g">' + (r === 0 ? '😕' : r === 1 ? '🙂' : r === 2 ? '😎' : '·') + '</span><a href="#' + it.em.id + '" data-q="' + id + '" lang="da" dir="ltr">' + esc(it.x.q.q) + '</a></li>';
+    }).join('') + '</ul><div class="playall"><button class="btn" data-dyre="' + x.d + '">🔁 دوباره تمرین کن</button></div></details>';
+  }).join('') + '</div>';
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-dyre]'); if (!b) return;
+  var day = store.get('dyhist', []).filter(function (x) { return x.d === b.getAttribute('data-dyre'); })[0]; if (!day) return;
+  var s = dySession(false), add = day.ids.filter(function (id) { return QBY[id] && s.ids.indexOf(id) < 0; });
+  if (!add.length) { toast('همه‌ی سؤال‌های این روز الان در تمرین امروز هست 👍'); return; }
+  if (s.i >= s.ids.length) s.i = s.ids.length;
+  s.ids = s.ids.concat(add); store.set('daily', s); toast('سؤال‌های این روز به تمرین امروز اضافه شد');
+  renderDaily(); window.scrollTo(0, 0);
+});
 function dySession(more) {
   var t = dayStr(), s = dyGet();
   if (s && !more) return s;
@@ -1832,6 +1862,7 @@ function dyDoneHtml(s) {
     var it = QBY[id], r = s.r[id];
     return '<li><span class="g">' + (r === 0 ? '😕' : r === 1 ? '🙂' : r === 2 ? '😎' : '·') + '</span><a href="#' + it.em.id + '" data-q="' + id + '" lang="da" dir="ltr">' + esc(it.x.q.q) + '</a></li>';
   }).join('') + '</ul></div>';
+  h += dyHistHtml();
   return h + '<p class="hint">سؤال‌هایی که «بلد نبودم» زدی فردا دوباره می‌آیند و آن‌هایی که خوب بلد بودی چند روز بعد. با ۵ سؤال در روز کم‌کم همه‌ی بانک را مرور می‌کنی.</p>' +
     '<div class="playall"><button class="btn primary" id="dyMore">➕ ' + faN(DY_N) + ' سؤال دیگر</button><a class="btn" href="#">صفحه اصلی</a></div></section>';
 }
@@ -1881,7 +1912,7 @@ function renderDaily(phase) {
     [[0, '😕', 'بلد نبودم'], [1, '🙂', 'تقریباً'], [2, '😎', 'خوب بلد بودم']].map(function (r) {
       return '<button class="dy-r g' + r[0] + '" data-g="' + r[0] + '"><span class="e">' + r[1] + '</span><b>' + r[2] + '</b><small>' + dyWhen(id, r[0]) + '</small></button>';
     }).join('') + '</div></div>';
-  main.innerHTML = h + SIG;
+  main.innerHTML = h + dyHistHtml() + SIG;
   bindSegs(); binds();
   $('#dyMute').addEventListener('click', function () { S.dyMute = !S.dyMute; saveS(); if (S.dyMute) stop(true); var b = $('#dyMute'); b.setAttribute('aria-pressed', S.dyMute ? 'true' : 'false'); b.textContent = S.dyMute ? '🔇 بی‌صدا' : '🔊 خواندن خودکار'; });
   function say(kind) {
